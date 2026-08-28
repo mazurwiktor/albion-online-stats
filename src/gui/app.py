@@ -1,5 +1,6 @@
 import os
 import platform
+import subprocess
 import sys
 import requests
 
@@ -24,9 +25,49 @@ from ..utils.assets import scripts
 sys.path.append(os.path.dirname(os.path.abspath('__file__')))
 
 
+NPCAP_MANUAL_FIX = """net stop npcap
+net start npcap"""
+
+
 def fix_npcap():
-    os.system(scripts('fixnpcap.bat'))
+    if platform.system() != 'Windows':
+        _npcap_error('Repairing npcap is only supported on Windows.')
+        return
+
+    script = scripts('fixnpcap.bat')
+
+    # The script ships as package data.  When it is missing the install is
+    # incomplete, and running it would only produce a bare
+    # "The system cannot find the path specified." from cmd.
+    if not os.path.isfile(script):
+        _npcap_error(
+            'The repair script was not found at:\n{}\n\n'
+            'Reinstall the application, or restart the npcap service '
+            'yourself from an elevated command prompt:\n\n{}'.format(
+                script, NPCAP_MANUAL_FIX))
+        return
+
+    # Pass the path as an argument rather than as a shell string, so that it
+    # still works when the install directory contains spaces.
+    try:
+        subprocess.run(['cmd', '/c', script], check=False)
+    except OSError as error:
+        _npcap_error(
+            'The repair script could not be started:\n{}\n\n'
+            'Restart the npcap service yourself from an elevated command '
+            'prompt:\n\n{}'.format(error, NPCAP_MANUAL_FIX))
+        return
+
     sys.exit(0)
+
+
+def _npcap_error(text):
+    error = QMessageBox()
+    error.setIcon(QMessageBox.Critical)
+    error.setWindowTitle('Unable to repair npcap')
+    error.setText(text)
+    error.setStandardButtons(QMessageBox.Ok)
+    error.exec_()
 
 
 def run():
